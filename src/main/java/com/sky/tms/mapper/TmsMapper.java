@@ -78,13 +78,13 @@ public interface TmsMapper {
     int updateRouteTemplate(@Param("m") Map<String, Object> m);
 
 
-    @Select("SELECT id AS \"id\", order_no AS \"orderNo\", TO_CHAR(delivery_date,'YYYY-MM-DD') AS \"deliveryDate\", store_code AS \"storeCode\", center_code AS \"centerCode\", source AS \"source\", source_ref AS \"sourceRef\", total_qty AS \"totalQty\", total_weight_kg AS \"totalWeightKg\", total_volume AS \"totalVolume\", zones AS \"zones\", status AS \"status\", TO_CHAR(created_at,'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\" FROM tms_delivery_order ORDER BY id")
+    @Select("SELECT id AS \"id\", order_no AS \"orderNo\", TO_CHAR(delivery_date,'YYYY-MM-DD') AS \"deliveryDate\", store_code AS \"storeCode\", center_code AS \"centerCode\", source AS \"source\", source_ref AS \"sourceRef\", requisition_number AS \"requisitionNumber\", total_qty AS \"totalQty\", total_weight_kg AS \"totalWeightKg\", total_volume AS \"totalVolume\", zones AS \"zones\", status AS \"status\", TO_CHAR(created_at,'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\" FROM tms_delivery_order ORDER BY id")
     List<Map<String, Object>> listDeliveryOrder();
-    @Select("SELECT id AS \"id\", order_no AS \"orderNo\", TO_CHAR(delivery_date,'YYYY-MM-DD') AS \"deliveryDate\", store_code AS \"storeCode\", center_code AS \"centerCode\", source AS \"source\", source_ref AS \"sourceRef\", total_qty AS \"totalQty\", total_weight_kg AS \"totalWeightKg\", total_volume AS \"totalVolume\", zones AS \"zones\", status AS \"status\", TO_CHAR(created_at,'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\" FROM tms_delivery_order WHERE id=#{id}")
+    @Select("SELECT id AS \"id\", order_no AS \"orderNo\", TO_CHAR(delivery_date,'YYYY-MM-DD') AS \"deliveryDate\", store_code AS \"storeCode\", center_code AS \"centerCode\", source AS \"source\", source_ref AS \"sourceRef\", requisition_number AS \"requisitionNumber\", total_qty AS \"totalQty\", total_weight_kg AS \"totalWeightKg\", total_volume AS \"totalVolume\", zones AS \"zones\", status AS \"status\", TO_CHAR(created_at,'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\" FROM tms_delivery_order WHERE id=#{id}")
     Map<String, Object> deliveryOrderById(@Param("id") long id);
-    @Insert("INSERT INTO tms_delivery_order (id, order_no, delivery_date, store_code, center_code, source, source_ref, total_qty, total_weight_kg, total_volume, zones, status, created_at) VALUES (#{m.id}, #{m.orderNo}, TO_DATE(#{m.deliveryDate},'YYYY-MM-DD'), #{m.storeCode}, #{m.centerCode}, #{m.source}, #{m.sourceRef}, #{m.totalQty}, #{m.totalWeightKg}, #{m.totalVolume}, #{m.zones}, #{m.status}, TO_TIMESTAMP(#{m.createdAt},'YYYY-MM-DD HH24:MI:SS'))")
+    @Insert("INSERT INTO tms_delivery_order (id, order_no, delivery_date, store_code, center_code, source, source_ref, requisition_number, total_qty, total_weight_kg, total_volume, zones, status, created_at) VALUES (#{m.id}, #{m.orderNo}, TO_DATE(#{m.deliveryDate},'YYYY-MM-DD'), #{m.storeCode}, #{m.centerCode}, #{m.source}, #{m.sourceRef}, #{m.requisitionNumber}, #{m.totalQty}, #{m.totalWeightKg}, #{m.totalVolume}, #{m.zones}, #{m.status}, TO_TIMESTAMP(#{m.createdAt},'YYYY-MM-DD HH24:MI:SS'))")
     int insertDeliveryOrder(@Param("m") Map<String, Object> m);
-    @Update("UPDATE tms_delivery_order SET order_no=#{m.orderNo}, delivery_date=TO_DATE(#{m.deliveryDate},'YYYY-MM-DD'), store_code=#{m.storeCode}, center_code=#{m.centerCode}, source=#{m.source}, source_ref=#{m.sourceRef}, total_qty=#{m.totalQty}, total_weight_kg=#{m.totalWeightKg}, total_volume=#{m.totalVolume}, zones=#{m.zones}, status=#{m.status}, created_at=TO_TIMESTAMP(#{m.createdAt},'YYYY-MM-DD HH24:MI:SS') WHERE id=#{m.id}")
+    @Update("UPDATE tms_delivery_order SET order_no=#{m.orderNo}, delivery_date=TO_DATE(#{m.deliveryDate},'YYYY-MM-DD'), store_code=#{m.storeCode}, center_code=#{m.centerCode}, source=#{m.source}, source_ref=#{m.sourceRef}, requisition_number=#{m.requisitionNumber}, total_qty=#{m.totalQty}, total_weight_kg=#{m.totalWeightKg}, total_volume=#{m.totalVolume}, zones=#{m.zones}, status=#{m.status}, created_at=TO_TIMESTAMP(#{m.createdAt},'YYYY-MM-DD HH24:MI:SS') WHERE id=#{m.id}")
     int updateDeliveryOrder(@Param("m") Map<String, Object> m);
 
 
@@ -183,6 +183,8 @@ public interface TmsMapper {
     List<Map<String, Object>> pendingOutbox();
     @Select("SELECT id AS \"id\", event_id AS \"eventId\" FROM tms_outbox WHERE event_id=#{eventId}")
     Map<String, Object> outboxByEventId(@Param("eventId") String eventId);
-    @Select("SELECT id AS \"id\", event_id AS \"eventId\" FROM tms_event_log WHERE event_id=#{eventId}")
+    @Select("SELECT id AS \"id\", event_id AS \"eventId\", topic AS \"topic\", event_type AS \"eventType\", payload_json AS \"payloadJson\", status AS \"status\", TO_CHAR(created_at,'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\" FROM tms_event_log WHERE event_id=#{eventId}")
     Map<String, Object> eventLogByEventId(@Param("eventId") String eventId);
+    @Delete("DELETE FROM tms_event_log WHERE event_id=#{eventId}")
+    int deleteEventLog(@Param("eventId") String eventId);
 }

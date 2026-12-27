@@ -105,12 +105,15 @@ public class PlanService {
 
         List<Map<String, Object>> pending = new ArrayList<>();
         for (Map<String, Object> o : mapper.listDeliveryOrder()) {
-            if (date.equals(R.str(o, "deliveryDate")) && "PENDING".equals(R.str(o, "status"))) {
+            // 待排预排单与待装车单（集货/发货已到）都可排计划
+            if (date.equals(R.str(o, "deliveryDate"))
+                    && ("PENDING".equals(R.str(o, "status"))
+                        || "READY_TO_LOAD".equals(R.str(o, "status")))) {
                 pending.add(o);
             }
         }
         if (pending.isEmpty()) {
-            throw new BizException(date + " 无待排配送单（PENDING），无法生成计划");
+            throw new BizException(date + " 无待排/待装车配送单，无法生成计划");
         }
         String centerCode = R.str(pending.get(0), "centerCode");
         Map<String, Object> center = ServiceSupport.centerByCode(mapper, centerCode);

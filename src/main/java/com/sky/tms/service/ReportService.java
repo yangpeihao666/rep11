@@ -16,10 +16,14 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * 成本绩效：单趟成本关闭（里程油耗/高速/司机工时，按门店载重分摊，发 DELIVERY_COST_CLOSED）
- * 与报表汇总（准时率/破损率/满载率/车辆利用率/成本分摊）。
- * 成本关闭幂等：已关闭计划重复调用返回既有成本，不重复落分摊、不重复发事件
- * （事件 eventId 确定性 DELIVERY_COST_CLOSED-{planId}）。
+ * 成本绩效：单趟成本关闭（里程油耗/高速/司机工时，按门店载重分摊）与报表汇总。
+ * DELIVERY_COST_CLOSED 按门店拆条发财务：每条 payload 带 contractVersion/
+ * storeCode/month/totalDeliveryCost（金额字符串）/deliveryCount/costCloseNo
+ * （结算单=计划号，财务按门店+结算单记账，同月多趟不互挡），
+ * aggregateId=月份+门店（yyyy-MM:storeCode），aggregateVersion 按聚合递增
+ * （多趟累加语义，不带 correctionOf，财务不红冲）；eventId 确定性
+ * DELIVERY_COST_CLOSED-{planId}-{storeCode}。
+ * 成本关闭幂等：已关闭计划重复调用返回既有成本，不重复落分摊、不重复发事件。
  */
 @Service
 public class ReportService {
@@ -81,13 +85,29 @@ public class ReportService {
         upd.put("status", "COST_CLOSED");
         mapper.updatePlan(upd);
 
-        outbox.publish("DELIVERY_COST_CLOSED", String.valueOf(planId), R.of(
-                "planId", planId, "planNo", R.str(plan, "planNo"),
-                "deliveryDate", R.str(plan, "deliveryDate"),
-                "distanceKm", cost.distanceKm, "fuelCost", cost.fuelCost,
-                "tollCost", cost.tollCost, "driverCost", cost.driverCost,
-                "totalCost", cost.totalCost, "allocations", allocations),
-                "DELIVERY_COST_CLOSED-" + planId);
+        // 按门店拆条：同店多停靠合并金额/单数，一店一条发财务
+        String deliveryDate = R.str(plan, "deliveryDate");
+        String month = deliveryDate != null && deliveryDate.length() >= 7
+                ? deliveryDate.substring(0, 7) : java.time.YearMonth.now().toString();
+        Map<String, BigDecimal> byStore = new TreeMap<>();
+        Map<String, Integer> countByStore = new TreeMap<>();
+        for (Map<String, Object> alloc : allocations) {
+            String sc = R.str(alloc, "storeCode");
+            byStore.merge(sc, R.bd0(alloc, "amount"), BigDecimal::add);
+            countByStore.merge(sc, 1, Integer::sum);
+        }
+        for (Map.Entry<String, BigDecimal> en : byStore.entrySet()) {
+            BigDecimal amount = en.getValue().setScale(2, RoundingMode.HALF_UP);
+            if (amount.signum() <= 0) continue; // 零分摊不发（财务凭证金额不能为零）
+            outbox.publish("DELIVERY_COST_CLOSED", month + ":" + en.getKey(), R.of(
+                    "contractVersion", 1, "month", month, "storeCode", en.getKey(),
+                    "totalDeliveryCost", amount.toPlainString(),
+                    "deliveryCount", countByStore.get(en.getKey()),
+                    "costCloseNo", R.str(plan, "planNo"),
+                    "planId", planId, "planNo", R.str(plan, "planNo"),
+                    "deliveryDate", deliveryDate, "currency", "CNY"),
+                    "DELIVERY_COST_CLOSED-" + planId + "-" + en.getKey());
+        }
         return costView(planId);
     }
 

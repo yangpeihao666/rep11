@@ -96,6 +96,7 @@ CREATE TABLE tms_delivery_order (
     center_code VARCHAR2(128),
     source VARCHAR2(128),
     source_ref VARCHAR2(128),
+    requisition_number VARCHAR2(128), -- 关联订货单号（建单时保存，签收回带/取消联动）
     total_qty NUMBER(18,4),
     total_weight_kg NUMBER(18,4),
     total_volume NUMBER(18,4),
@@ -105,7 +106,8 @@ CREATE TABLE tms_delivery_order (
     CONSTRAINT pk_tms_delivery_order PRIMARY KEY (id),
     CONSTRAINT uk_tms_delivery_order UNIQUE (order_no)
 );
-COMMENT ON TABLE tms_delivery_order IS '配送单 source=MANUAL/ERP_INVENTORY/REQUISITION status=PENDING/PLANNED/IN_TRANSIT/SIGNED/PARTIAL/REJECTED/EXCEPTION/CANCELLED';
+COMMENT ON TABLE tms_delivery_order IS '配送单 source=MANUAL/ERP_INVENTORY/REQUISITION/WMS_COLLECTION status=PENDING预排/READY_TO_LOAD待装车/PLANNED/IN_TRANSIT/SIGNED/PARTIAL/REJECTED/EXCEPTION/CANCELLED';
+-- 存量库迁移：ALTER TABLE tms_delivery_order ADD requisition_number VARCHAR2(128);
 CREATE TABLE tms_plan (
     id NUMBER(19) NOT NULL,
     plan_no VARCHAR2(128),

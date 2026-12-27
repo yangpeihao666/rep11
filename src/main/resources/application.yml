@@ -18,6 +18,9 @@ spring:
       group-id: sky-tms
       auto-offset-reset: earliest
       enable-auto-commit: false
+      max-poll-records: 50   # 批量上限，防单轮拉取洪峰
+    listener:
+      ack-mode: manual       # 手动 ack：处理完（成功/幂等/忽略/进异常）才确认偏移
     producer:
       acks: all
 mybatis:
@@ -46,6 +49,7 @@ sky:
       delivery-topic: ${TMS_KAFKA_DELIVERY_TOPIC:delivery-events}
       inventory-topic: ${TMS_KAFKA_INVENTORY_TOPIC:inventory-events}
       requisition-topic: ${TMS_KAFKA_REQUISITION_TOPIC:requisition-events}
+      wms-topic: ${TMS_KAFKA_WMS_TOPIC:wms-events}   # WMS 集货完成 -> 待装车
     route:
       # 路径规划演示参数：平均车速 km/h、计划发车时刻、司机单趟工时上限（分钟）
       avg-speed-kmh: ${TMS_AVG_SPEED_KMH:35}

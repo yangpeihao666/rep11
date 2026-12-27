@@ -119,12 +119,24 @@ public class TaskService {
             mapper.updateDeliveryOrder(ou);
         }
         Map<String, Object> plan = mapper.planById(R.lng(stop, "planId"));
-        outbox.publish("DELIVERY_SIGNED", String.valueOf(R.lng(plan, "id")), R.of(
-                "planId", R.lng(plan, "id"), "planNo", R.str(plan, "planNo"),
-                "taskId", taskId, "storeCode", R.str(stop, "storeCode"),
-                "orderNo", order == null ? null : R.str(order, "orderNo"),
-                "receivedQty", received, "damagedQty", damaged, "rejectedQty", rejected,
-                "signer", signer, "status", status));
+        // 签收回带关联订货单号（建单时保存的 requisitionNumber，旧单回退 sourceRef），
+        // 订货系统据此推进订货单收货状态；aggregateId 用配送单号
+        String requisitionNumber = order == null ? null : R.str(order, "requisitionNumber");
+        if (requisitionNumber == null && order != null
+                && !"MANUAL".equals(R.str(order, "source"))) {
+            requisitionNumber = R.str(order, "sourceRef");
+        }
+        String orderNo = order == null ? null : R.str(order, "orderNo");
+        outbox.publish("DELIVERY_SIGNED", orderNo != null ? orderNo : String.valueOf(R.lng(plan, "id")),
+                R.of("contractVersion", 1,
+                        "planId", R.lng(plan, "id"), "planNo", R.str(plan, "planNo"),
+                        "taskId", taskId, "storeCode", R.str(stop, "storeCode"),
+                        "orderNo", orderNo, "requisitionNumber", requisitionNumber,
+                        "expectedQty", totalQty,
+                        "receivedQty", received, "damagedQty", damaged,
+                        "rejectedQty", rejected,
+                        "signer", signer, "status", status,
+                        "signedAt", upd.get("signedAt")));
         maybeCompletePlan(plan);
         return planService.stopView(mapper.planStopById(taskId));
     }

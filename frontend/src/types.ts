@@ -15,7 +15,7 @@ export interface Vehicle { id: number; plateNo: string; model: string; capacityK
 export interface Driver { id: number; code: string; name: string; phone: string; license: string; vehicleId?: number }
 export interface RouteTemplate { id: number; code: string; name: string; storeIds: number[]; departTime: string; vehicleType: string }
 
-export type OrderStatus = 'PENDING' | 'PLANNED' | 'DELIVERING' | 'DELIVERED' | 'EXCEPTION'
+export type OrderStatus = 'PENDING' | 'READY_TO_LOAD' | 'PLANNED' | 'DELIVERING' | 'DELIVERED' | 'EXCEPTION'
 export interface Order {
   id: number; orderNo: string; storeId: number; storeName: string; date: string
   cases: number; weightKg: number; volumeM3: number; zone: TempZone; status: OrderStatus

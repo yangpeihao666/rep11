@@ -149,6 +149,11 @@ public class InMemoryTmsMapper implements TmsMapper {
     @Override public Map<String, Object> eventLogById(long id) { return byId("EventLog", id); }
     @Override public int insertEventLog(Map<String, Object> m) { return insert("EventLog", m); }
     @Override public int updateEventLog(Map<String, Object> m) { return update("EventLog", m); }
+    @Override public int deleteEventLog(String eventId) {
+        int before = table("EventLog").size();
+        table("EventLog").removeIf(r -> eventId.equals(r.get("eventId")));
+        return before - table("EventLog").size();
+    }
 
     @Override public List<Map<String, Object>> listExceptionRow() { return all("ExceptionRow"); }
     @Override public Map<String, Object> exceptionRowById(long id) { return byId("ExceptionRow", id); }

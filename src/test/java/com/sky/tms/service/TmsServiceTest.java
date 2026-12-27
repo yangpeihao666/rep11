@@ -217,28 +217,46 @@ class TmsServiceTest {
 
     @Test
     void integrationIdempotentAndExceptionQueue() {
+        // ERP 发货只认 REQUISITION_SHIPPED：建单待装车并保存关联订货单号
         Map<String, Object> payload = R.of("eventId", "evt-001", "storeCode", "SH001",
-                "deliveryDate", today, "totalQty", 50, "totalWeightKg", 300,
-                "totalVolume", 1.2, "zones", "AMBIENT,CHILLED", "shipmentNo", "SHIP-X-1");
+                "requisitionNumber", "REQ-X-1", "pickingNo", "PK-X-1",
+                "items", List.of(R.of("itemCode", "SKU1", "quantity", "50")));
         Map<String, Object> first = integrationService.handle(
-                "inventory-events", "SHIPMENT_CREATED", payload);
+                "inventory-events", "REQUISITION_SHIPPED", payload);
         assertEquals(Boolean.FALSE, first.get("duplicate"));
+        assertEquals("READY_TO_LOAD", first.get("orderStatus"));
+        assertEquals("REQ-X-1", first.get("requisitionNumber"));
         int ordersBefore = mapper.listDeliveryOrder().size();
         Map<String, Object> dup = integrationService.handle(
-                "inventory-events", "SHIPMENT_CREATED", payload);
+                "inventory-events", "REQUISITION_SHIPPED", payload);
         assertEquals(Boolean.TRUE, dup.get("duplicate"));
         assertEquals(ordersBefore, mapper.listDeliveryOrder().size(), "重复 eventId 不重复建单");
 
-        // requisition-events 同链
+        // 其余 inventory-events 登记忽略，不建单不进异常
+        Map<String, Object> ignored = integrationService.handle(
+                "inventory-events", "PURCHASE_RECEIVED",
+                R.of("eventId", "evt-ign-1", "storeCode", "SH001", "receiptNo", "RC-1"));
+        assertEquals("IGNORED", ignored.get("status"));
+        assertEquals(ordersBefore, mapper.listDeliveryOrder().size());
+        assertEquals(0, integrationService.exceptions().size());
+
+        // 订货批准建预排单：expectedDeliveryDate/qty/weightKg 正确解析
         Map<String, Object> req = integrationService.handle("requisition-events",
-                "DELIVERY_REQUESTED", R.of("eventId", "evt-002", "storeCode", "SH005",
+                "REQUISITION_APPROVED", R.of("eventId", "evt-002", "storeCode", "SH005",
+                        "requisitionNumber", "REQ-X-2", "expectedDeliveryDate", today,
                         "qty", 30, "weightKg", 200, "tempZone", "AMBIENT"));
         assertEquals("REQUISITION", req.get("source"));
+        assertEquals("PENDING", req.get("orderStatus"));
+        Map<String, Object> preOrder = mapper.deliveryOrderById(R.lng(req, "orderId"));
+        assertEquals(30, R.int0(preOrder, "totalQty"));
+        assertEquals(0, R.bd0(preOrder, "totalWeightKg").compareTo(new BigDecimal("200")));
+        assertEquals(today, preOrder.get("deliveryDate"));
 
-        // 坏事件进异常队列
+        // 坏事件（门店未建档）进异常队列
         assertThrows(BizException.class, () -> integrationService.handle(
-                "inventory-events", "SHIPMENT_CREATED",
-                R.of("eventId", "evt-bad", "storeCode", "SH999", "totalQty", 1, "totalWeightKg", 10)));
+                "inventory-events", "REQUISITION_SHIPPED",
+                R.of("eventId", "evt-bad", "storeCode", "SH999",
+                        "requisitionNumber", "REQ-BAD", "totalQty", 1)));
         assertEquals(1, integrationService.exceptions().size());
         assertEquals("OPEN", integrationService.exceptions().get(0).get("status"));
     }

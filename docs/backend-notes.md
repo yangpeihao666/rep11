@@ -71,8 +71,11 @@ Kafka：`TMS_KAFKA_ENABLED`（默认 false）；关时 Outbox 只落库、入站
 | GET | /api/portal/todos | 登录 | {total,items[{type,title,count,link}]}：DRAFT_PLAN/PENDING_ORDER/VEHICLE_EXPIRY/LICENSE_EXPIRY/INTEGRATION_EXCEPTION/TEMP_ALARM/DELIVERY_EXCEPTION，司机为 MY_TASK+本人超温/异常 |
 | POST | /api/integration/simulate | integration:write | {topic,eventType,payload} 与 Kafka 同一处理链 |
 | GET | /api/integration/outbox | integration:read | Outbox 数组（附加接口） |
+| POST | /api/integration/outbox/{id}/replay | integration:write | Outbox 死信/积压重放（attempts 清零） |
 | GET | /api/integration/exceptions | integration:read | 异常队列数组（附加接口） |
 | POST | /api/integration/exceptions/{id}/retry | integration:write | 异常重试（附加接口） |
+| POST | /api/integration/exceptions/{id}/close | integration:write | 异常关闭 |
+| GET | /api/integration/health | integration:read | 健康汇总：Outbox 积压/死信、异常 OPEN/DEAD |
 
 权限矩阵：ADMIN 全量；DISPATCHER 调度全流程（主数据只读）；DRIVER 仅 master:read +
 task:read/write（本人任务后端强制，越权 403/业务拒绝）；READONLY 只读主数据/配送单/计划/报表。
@@ -96,18 +99,21 @@ task:read/write（本人任务后端强制，越权 403/业务拒绝）；READON
 
 ## 事件联动
 
-- 入站 `inventory-events`：SHIPMENT_CREATED / INVENTORY_SHIPPED / GOODS_ISSUED /
-  SHIPMENT_DISPATCHED（ERP 发货）→ 生成配送单（source=ERP_INVENTORY）。
-- 入站 `requisition-events`：DELIVERY_REQUESTED / REQUISITION_APPROVED /
-  DELIVERY_DEMAND / REQUISITION_CREATED（订货配送需求）→ 生成配送单（source=REQUISITION）。
-- payload 兼容字段：storeCode 必填；deliveryDate/date/expectedDate 缺省今天；
-  totalQty/qty/quantity、totalWeightKg/weightKg/weight、totalVolume/volume、
-  zones/tempZone（数组或逗号串）、sourceRef/shipmentNo/requisitionNo/orderNo、centerCode 缺省 DC001。
-- 幂等：payload.eventId（信封 eventId 亦可）唯一，重复返回 {duplicate:true,status:IGNORED}；
-  处理失败进异常队列（OPEN，可 retry），不吞错。
-- 出站 `delivery-events`（Outbox 信封 {eventId,eventType,contractVersion:1,occurredAt,source:"sky-tms",aggregateId,payload}）：
-  DELIVERY_DEPARTED / DELIVERY_ARRIVED / DELIVERY_SIGNED / DELIVERY_EXCEPTION（含 TEMP_ALARM）/
-  DELIVERY_COST_CLOSED（eventId 确定性 `DELIVERY_COST_CLOSED-{planId}`，重复关闭不重复发）。
+- 入站 `inventory-events`：只认 REQUISITION_SHIPPED 建/更新配送单待装车
+  （READY_TO_LOAD，保存 requisitionNumber），其余事件登记忽略不进异常。
+- 入站 `requisition-events` 预排语义：REQUISITION_APPROVED 建预排单
+  （expectedDeliveryDate/qty/weightKg 解析、items 汇总），
+  REQUISITION_CANCELLED 联动取消未发车单，其余忽略。
+- 入站 `wms-events`：COLLECTION_COMPLETED 按 storeCode/关联键建或更新
+  配送单待装车，其余忽略；无门店无关联键进异常待补键重试。
+- 缺 eventId 拒绝进异常；幂等先登记唯一键再处理；解析失败原文进异常；
+  异常自动重试退避封顶、达上限转 DEAD；Kafka ack-mode manual、批量上限 50。
+- 出站 `delivery-events`（统一信封顶层 eventId/contractVersion/eventType/
+  aggregateId/aggregateVersion/occurredAt/payload）：
+  DELIVERY_DEPARTED / DELIVERY_ARRIVED / DELIVERY_SIGNED（带 requisitionNumber/
+  storeCode/实收/破损）/ DELIVERY_EXCEPTION（含 TEMP_ALARM）/
+  DELIVERY_COST_CLOSED（按门店拆条，aggregateId=月份+门店，
+  eventId 确定性 `DELIVERY_COST_CLOSED-{planId}-{storeCode}`）。
 
 ## 配置（sky.tms.*，环境变量见 application.yml）
 

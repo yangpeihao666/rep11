@@ -34,11 +34,18 @@ public class OrderService {
         String date = R.str(body, "deliveryDate");
         if (date == null) date = LocalDate.now().toString();
         ServiceSupport.parseDate(date, "配送日期");
-        return createOrder(storeCode, date,
+        Map<String, Object> created = createOrder(storeCode, date,
                 R.str(body, "centerCode") == null ? "DC001" : R.str(body, "centerCode"),
                 "MANUAL", R.str(body, "sourceRef"),
                 R.int0(body, "totalQty"), R.bd0(body, "totalWeightKg"), R.bd0(body, "totalVolume"),
                 ServiceSupport.zonesCsv(body.get("zones")));
+        if (R.str(body, "requisitionNumber") != null) {
+            Map<String, Object> upd = new java.util.LinkedHashMap<>(created);
+            upd.put("requisitionNumber", R.str(body, "requisitionNumber"));
+            mapper.updateDeliveryOrder(upd);
+            return mapper.deliveryOrderById(R.lng(created, "id"));
+        }
+        return created;
     }
 
     /** 统一建单：校验门店/中心存在、数量载重为正，生成单号并落 PENDING。 */
@@ -60,10 +67,48 @@ public class OrderService {
         Map<String, Object> row = R.of("id", id,
                 "orderNo", "DO-" + deliveryDate + "-" + id,
                 "deliveryDate", deliveryDate, "storeCode", storeCode, "centerCode", centerCode,
-                "source", source, "sourceRef", sourceRef, "totalQty", totalQty,
+                "source", source, "sourceRef", sourceRef, "requisitionNumber", null,
+                "totalQty", totalQty,
                 "totalWeightKg", weightKg,
                 "totalVolume", volume == null ? java.math.BigDecimal.ZERO : volume,
                 "zones", zonesCsv, "status", "PENDING", "createdAt", ServiceSupport.nowTs());
+        mapper.insertDeliveryOrder(row);
+        return mapper.deliveryOrderById(id);
+    }
+
+    /**
+     * 集成建单（订货预排/ERP 发货/WMS 集货）：保存关联订货单号 requisitionNumber
+     * （签收事件回带、取消联动按此键找单）；数量/重量允许未知为 0
+     * （ERP 发货事件无重量、订货批准只有件数时不拦截建单，计划生成按已知量排），
+     * 门店主数据不存在仍拦截进异常队列（建档后重试）；中心不存在回退 DC001。
+     */
+    public Map<String, Object> createIntegrationOrder(String storeCode, String deliveryDate,
+                                                      String centerCode, String source,
+                                                      String sourceRef, String requisitionNumber,
+                                                      int totalQty, java.math.BigDecimal weightKg,
+                                                      java.math.BigDecimal volume, String zonesCsv,
+                                                      String status) {
+        if (ServiceSupport.storeByCode(mapper, storeCode) == null) {
+            throw new BizException("门店配送点不存在：" + storeCode + "，请先建门店主数据后重试");
+        }
+        String center = centerCode;
+        if (center == null || ServiceSupport.centerByCode(mapper, center) == null) {
+            center = "DC001";
+        }
+        if (ServiceSupport.centerByCode(mapper, center) == null) {
+            throw new BizException("配送中心不存在：" + center);
+        }
+        ServiceSupport.parseDate(deliveryDate, "配送日期");
+        long id = mapper.nextId();
+        Map<String, Object> row = R.of("id", id,
+                "orderNo", "DO-" + deliveryDate + "-" + id,
+                "deliveryDate", deliveryDate, "storeCode", storeCode, "centerCode", center,
+                "source", source, "sourceRef", sourceRef,
+                "requisitionNumber", requisitionNumber,
+                "totalQty", Math.max(totalQty, 0),
+                "totalWeightKg", weightKg == null ? java.math.BigDecimal.ZERO : weightKg,
+                "totalVolume", volume == null ? java.math.BigDecimal.ZERO : volume,
+                "zones", zonesCsv, "status", status, "createdAt", ServiceSupport.nowTs());
         mapper.insertDeliveryOrder(row);
         return mapper.deliveryOrderById(id);
     }

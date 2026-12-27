@@ -21,7 +21,7 @@ export const vehicleStatusLabel: Record<VehicleStatus, string> = {
   RETURNING: '返程（帰庫中）', MAINTENANCE: '维修（整備中）',
 }
 export const orderStatusLabel: Record<OrderStatus, string> = {
-  PENDING: '待排计划（未配車）', PLANNED: '已排计划（配車済）', DELIVERING: '配送中',
+  PENDING: '待排计划（未配車）', READY_TO_LOAD: '待装车（積込待ち）', PLANNED: '已排计划（配車済）', DELIVERING: '配送中',
   DELIVERED: '已签收（納品済）', EXCEPTION: '异常（異常）',
 }
 export const taskStatusLabel: Record<string, string> = {

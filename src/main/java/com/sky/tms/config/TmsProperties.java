@@ -39,8 +39,10 @@ public class TmsProperties {
         private String deliveryTopic = "delivery-events";
         /** 入站：inventory-events（ERP 发货 -> 生成配送单）。 */
         private String inventoryTopic = "inventory-events";
-        /** 入站：requisition-events（订货配送需求 -> 生成配送单）。 */
+        /** 入站：requisition-events（订货批准预排/取消联动）。 */
         private String requisitionTopic = "requisition-events";
+        /** 入站：wms-events（WMS 集货完成 COLLECTION_COMPLETED -> 待装车）。 */
+        private String wmsTopic = "wms-events";
     }
     @Data public static class Route {
         /** 平均车速 km/h（ETA/时间窗可行性估算）。 */
