@@ -1,0 +1,63 @@
+# 物流配送 TMS 配置。密钥全部走环境变量，缺省只给非敏感项（端口/开关/成本参数）。
+# 无 Oracle 冒烟：--spring.profiles.active=demo（内存仓储+种子，见 application-demo.yml）
+server:
+  # 8086：订货 8080 / ERP 8081 / 财务 8082 / 门户 8083 / MES 8084 / HR 8085，同机联调不冲突
+  port: ${TMS_PORT:8086}
+spring:
+  application:
+    name: sky-tms
+  datasource:
+    driver-class-name: oracle.jdbc.OracleDriver
+    url: ${TMS_DB_URL:jdbc:oracle:thin:@localhost:1521/FREEPDB1}
+    username: ${TMS_DB_USERNAME:sky_tms}
+    password: ${TMS_DB_PASSWORD:}
+    type: com.alibaba.druid.pool.DruidDataSource
+  kafka:
+    bootstrap-servers: ${TMS_KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: sky-tms
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+pagehelper:
+  helper-dialect: oracle
+  reasonable: true
+sky:
+  tms:
+    jwt:
+      # 必须环境变量注入长随机串；为空启动报错，防默认密钥裸奔（demo profile 除外）
+      secret: ${TMS_JWT_SECRET:}
+      ttl-millis: ${TMS_JWT_TTL_MILLIS:7200000}
+    oidc:
+      # 集团统一登录（Keycloak realm sky-group）：默认关，关时只认本地 JWT；
+      # 开启后本地账密与统一登录并行，有效角色=本地∩令牌，未建档拒绝。
+      enabled: ${TMS_OIDC_ENABLED:${OIDC_ENABLED:false}}
+      issuer-uri: ${TMS_OIDC_ISSUER_URI:${OIDC_ISSUER_URI:}}
+      jwks-uri: ${TMS_OIDC_JWKS_URI:${OIDC_JWKS_URI:}}
+      client-id: ${TMS_OIDC_CLIENT_ID:${OIDC_CLIENT_ID:tms}}
+      audience: ${TMS_OIDC_AUDIENCE:${OIDC_AUDIENCE:}}
+    kafka:
+      # 默认关：无 Kafka 也能启动演示（/api/integration/simulate 走同一处理链，Outbox 只落库）
+      enabled: ${TMS_KAFKA_ENABLED:false}
+      delivery-topic: ${TMS_KAFKA_DELIVERY_TOPIC:delivery-events}
+      inventory-topic: ${TMS_KAFKA_INVENTORY_TOPIC:inventory-events}
+      requisition-topic: ${TMS_KAFKA_REQUISITION_TOPIC:requisition-events}
+    route:
+      # 路径规划演示参数：平均车速 km/h、计划发车时刻、司机单趟工时上限（分钟）
+      avg-speed-kmh: ${TMS_AVG_SPEED_KMH:35}
+      depart-time: ${TMS_DEPART_TIME:06:00}
+      max-driver-minutes: ${TMS_MAX_DRIVER_MINUTES:600}
+    cost:
+      # 单趟成本演示参数：油耗 L/100km、油价 元/L、高速费 元/km、司机工时 元/h
+      fuel-liters-per-100km: ${TMS_FUEL_PER_100KM:18}
+      fuel-price-per-liter: ${TMS_FUEL_PRICE:7.5}
+      toll-per-km: ${TMS_TOLL_PER_KM:0.6}
+      driver-wage-per-hour: ${TMS_DRIVER_WAGE:45}
+    admin-bootstrap:
+      # 首次启动初始化管理员：仅库中无 ADMIN 角色且两变量都设置时创建
+      username: ${TMS_ADMIN_USERNAME:}
+      password: ${TMS_ADMIN_PASSWORD:}
